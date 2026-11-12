@@ -822,11 +822,21 @@ Start `ielm' if it's not already running."
   :ensure t
   :defer t)
 
+(defun vkurup-restclient-enable-eval-for-trusted-files ()
+  "Enable Restclient Elisp evaluation for trusted HTTP files."
+  (when (and buffer-file-name
+             (file-in-directory-p
+              (file-truename buffer-file-name)
+              (file-truename "~/Documents/create-stuff/")))
+    (setq-local restclient-enable-eval t)))
+
 (use-package restclient
   :ensure t
   :mode (("\\.http\\'" . restclient-mode)
          ;; syntax highlighting works for .hurl
          ("\\.hurl\\'" . restclient-mode))
+  :hook
+  (restclient-mode . vkurup-restclient-enable-eval-for-trusted-files)
   :config
   (setq restclient-same-buffer-response t))
 
