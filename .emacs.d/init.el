@@ -1002,6 +1002,30 @@ Action can be Buy, Sell, or Reinvest"
   ;; Optional: Required to crop captured images.
   (setq gif-screencast-capture-format "ppm"))
 
+;;; Blog (kurup.org)
+
+(defun vk/blog-set-mastodon (url)
+  "Set the `mastodon:' front matter of the current blog post to URL.
+Replaces an existing `mastodon:' line, or adds one before the closing `---'."
+  (interactive "sToot URL: ")
+  (setq url (string-trim url))
+  (unless (string-match-p "\\`https://[^ ]+/@[^ /]+/[0-9]+\\'" url)
+    (user-error "Doesn't look like a toot URL: %s" url))
+  (save-excursion
+    (goto-char (point-min))
+    (unless (looking-at-p "---\n")
+      (user-error "No front matter at the top of this buffer"))
+    (forward-line 1)
+    (let ((end (save-excursion
+                 (or (re-search-forward "^---$" nil t)
+                     (user-error "Front matter has no closing ---"))
+                 (line-beginning-position))))
+      (if (re-search-forward "^mastodon:.*$" end t)
+          (replace-match (concat "mastodon: " url) t t)
+        (goto-char end)
+        (insert "mastodon: " url "\n"))))
+  (message "mastodon: %s" url))
+
 ;;; Server and Custom
 
 ;; emacsclient
