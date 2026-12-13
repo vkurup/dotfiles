@@ -1041,8 +1041,16 @@ Anything pushed goes live, so don't commit it until it's done."
    (let ((title (string-trim (read-string "Post title: "))))
      (when (string-empty-p title) (user-error "A post needs a title"))
      (list title
-           (completing-read-multiple "Categories (comma-separated): "
-                                     (vk/blog--categories)))))
+           (let ((cats (vk/blog--categories)))
+             ;; Keep most-used-first order; otherwise prescient sorts
+             ;; shortest-first and the 3-letter one-offs come up top.
+             (completing-read-multiple
+              "Categories (comma-separated): "
+              (lambda (str pred action)
+                (if (eq action 'metadata)
+                    '(metadata (display-sort-function . identity)
+                               (cycle-sort-function . identity))
+                  (complete-with-action action cats str pred))))))))
   (let* ((now (current-time))
          (file (expand-file-name
                 (format "content/post/%s-%s.markdown"
