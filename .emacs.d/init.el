@@ -1074,6 +1074,72 @@ Anything pushed goes live, so don't commit it until it's done."
 
 (global-set-key (kbd "C-c b") #'vk/blog-new-post)
 
+(defun vk/blog--front-matter (key)
+  "Value of KEY in the current buffer's front matter, or nil."
+  (save-excursion
+    (goto-char (point-min))
+    (when (looking-at-p "---\n")
+      (let ((end (save-excursion (forward-line 1)
+                                 (and (re-search-forward "^---$" nil t) (point)))))
+        (when (re-search-forward (format "^%s:[ \t]*\\(.*?\\)[ \t]*$" key) end t)
+          (let ((v (match-string-no-properties 1)))
+            (if (string-match "\\`\\([\"']\\)\\(.*\\)\\1\\'" v) (match-string 2 v) v)))))))
+
+(defun vk/blog--permalink ()
+  "Public URL of the post in the current buffer, as Hugo builds it."
+  (let* ((file (or buffer-file-name (user-error "Buffer isn't visiting a file")))
+         (default-directory (file-name-as-directory (expand-file-name vk/blog-dir)))
+         (rel (file-relative-name file default-directory))
+         (line (seq-find (lambda (l) (string-prefix-p (concat rel ",") l))
+                         (process-lines "hugo" "list" "all"))))
+    (unless line
+      (user-error "Hugo doesn't list %s (saved? under %s?)" rel vk/blog-dir))
+    ;; permalink is the last CSV field and never contains a comma
+    (car (last (split-string line ",")))))
+
+(defun vk/blog--markdown-to-text (md)
+  "Plain text from blog markdown MD, for pasting into a book site."
+  (with-temp-buffer
+    (insert md)
+    ;; [text](url) -> text
+    (goto-char (point-min))
+    (while (re-search-forward "\\[\\([^]]+\\)\\](\\([^)]+\\))" nil t)
+      (replace-match "\\1" t))
+    ;; **bold**, *em*, _em_ -> plain
+    (goto-char (point-min))
+    (while (re-search-forward "\\*\\*\\([^*\n]+\\)\\*\\*\\|\\*\\([^*\n]+\\)\\*\\|\\b_\\([^_\n]+\\)_\\b" nil t)
+      (replace-match (or (match-string 1) (match-string 2) (match-string 3)) t t))
+    ;; Unwrap hard-wrapped lines: book sites keep every newline.
+    (let ((paras (split-string (buffer-string) "\n[ \t]*\n+" t "[ \t\n]+")))
+      (mapconcat
+       (lambda (p)
+         (let ((quote (string-prefix-p ">" p)))
+           (setq p (replace-regexp-in-string "^>[ \t]?" "" p))
+           (setq p (replace-regexp-in-string "[ \t]*\n[ \t]*" " " p))
+           (if quote (format "\"%s\"" p) p)))
+       paras "\n\n"))))
+
+(defun vk/blog-copy-review ()
+  "Copy the current book review as plain text, ready to paste into a book site.
+Takes everything after the `Review:' line (or the whole post, for older
+reviews without one) and ends with a link to the post."
+  (interactive)
+  (let ((url (vk/blog--permalink))
+        review)
+    (save-excursion
+      (goto-char (point-min))
+      ;; Newer reviews have a `Review:' line; older ones are all review.
+      (unless (re-search-forward "^Review:[ \t]*" nil t)
+        (goto-char (point-min))
+        (forward-line 1)
+        (re-search-forward "^---$" nil t))
+      (setq review (vk/blog--markdown-to-text
+                    (buffer-substring-no-properties (point) (point-max)))))
+    (when (string-empty-p review) (user-error "The review is empty"))
+    (kill-new (concat review "\n\nOriginally posted at " url))
+    (message "Copied review (%d words) + link to %s"
+             (length (split-string review)) url)))
+
 (defun vk/blog-set-mastodon (url)
   "Set the `mastodon:' front matter of the current blog post to URL.
 Replaces an existing `mastodon:' line, or adds one before the closing `---'."
