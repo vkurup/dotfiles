@@ -1004,6 +1004,68 @@ Action can be Buy, Sell, or Reinvest"
 
 ;;; Blog (kurup.org)
 
+(defvar vk/blog-dir "~/dev/kurup.org/"
+  "Checkout of the kurup.org Hugo site.")
+
+(defun vk/blog--post-files ()
+  "All post files in the blog."
+  (directory-files (expand-file-name "content/post" vk/blog-dir)
+                   t "\\.\\(markdown\\|md\\)\\'"))
+
+(defun vk/blog--categories ()
+  "Categories used in existing posts, most used first."
+  (let ((counts (make-hash-table :test #'equal))
+        result)
+    (with-temp-buffer
+      (dolist (file (vk/blog--post-files))
+        (erase-buffer)
+        (insert-file-contents file nil 0 2000)
+        (goto-char (point-min))
+        (when (re-search-forward "^categories:[ \t]*\n" nil t)
+          (while (looking-at "^- +\\(.+?\\)[ \t]*$")
+            (puthash (match-string 1) (1+ (gethash (match-string 1) counts 0)) counts)
+            (forward-line 1)))))
+    (maphash (lambda (k v) (push (cons k v) result)) counts)
+    (mapcar #'car (sort result (lambda (a b) (> (cdr a) (cdr b)))))))
+
+(defun vk/blog--slug (title)
+  "Turn TITLE into a filename slug, like Hugo's urlize."
+  (let ((s (downcase (replace-regexp-in-string "['’]" "" title))))
+    (string-trim (replace-regexp-in-string "[^a-z0-9]+" "-" s) "-+" "-+")))
+
+(defun vk/blog-new-post (title categories)
+  "Start a new kurup.org post called TITLE in CATEGORIES.
+Writes content/post/YYYY-MM-DD-slug.markdown with front matter and opens it.
+Anything pushed goes live, so don't commit it until it's done."
+  (interactive
+   (let ((title (string-trim (read-string "Post title: "))))
+     (when (string-empty-p title) (user-error "A post needs a title"))
+     (list title
+           (completing-read-multiple "Categories (comma-separated): "
+                                     (vk/blog--categories)))))
+  (let* ((now (current-time))
+         (file (expand-file-name
+                (format "content/post/%s-%s.markdown"
+                        (format-time-string "%Y-%m-%d" now)
+                        (vk/blog--slug title))
+                vk/blog-dir)))
+    (when (file-exists-p file)
+      (user-error "Already exists: %s" (file-name-nondirectory file)))
+    (find-file file)
+    (insert "---\n"
+            (format-time-string "date: %Y-%m-%dT%H:%M:00\n" now)
+            "title: " (if (string-match-p "[:#'\"]" title)
+                          (format "%S" title)
+                        title)
+            "\n"
+            (if categories
+                (concat "categories:\n"
+                        (mapconcat (lambda (c) (concat "- " c "\n")) categories ""))
+              "")
+            "---\n\n")))
+
+(global-set-key (kbd "C-c b") #'vk/blog-new-post)
+
 (defun vk/blog-set-mastodon (url)
   "Set the `mastodon:' front matter of the current blog post to URL.
 Replaces an existing `mastodon:' line, or adds one before the closing `---'."
