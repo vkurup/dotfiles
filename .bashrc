@@ -95,6 +95,7 @@ export VISUAL=$EDITOR
 export ALTERNATE_EDITOR=emacs
 export CVS_RSH=ssh
 export PAGER=most
+export AWS_PAGER=
 
 # Homebrew
 [ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
